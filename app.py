@@ -5,7 +5,6 @@ from fastapi.responses import JSONResponse
 
 app = FastAPI()
 
-# Registered email (trimmed and lowercased)
 NORMALIZED_EMAIL = "23f1000744@ds.study.iitm.ac.in".strip().lower()
 
 @app.post("/mcp")
@@ -21,9 +20,13 @@ async def mcp_endpoint(request: Request):
     method = body.get("method")
     req_id = body.get("id")
 
-    # Handle MCP Notifications (e.g., notifications/initialized has no request id)
-    if req_id is None:
+    # Handle MCP Notifications (notifications/initialized or any request without an ID)
+    if method == "notifications/initialized" or (req_id is None and "method" in body):
         return JSONResponse(status_code=200, content={})
+
+    # Fallback ID if missing on calls that expect responses
+    if req_id is None:
+        req_id = 1
 
     # 1. MCP initialize handshake
     if method == "initialize":
@@ -68,12 +71,14 @@ async def mcp_endpoint(request: Request):
         tool_name = params.get("name")
 
         if tool_name == "solve_challenge":
-            # Read header (case-insensitive in FastAPI/Starlette)
-            challenge = request.headers.get("X-Exam-Challenge", "").strip()
+            # Extract header case-insensitively
+            challenge = request.headers.get("x-exam-challenge") or request.headers.get("X-Exam-Challenge") or ""
+            challenge = challenge.strip()
 
             # Calculate SHA-256("${challenge}:${normalizedEmail}")
             input_str = f"{challenge}:{NORMALIZED_EMAIL}"
             full_hash = hashlib.sha256(input_str.encode("utf-8")).hexdigest()
+            
             # Extract first 16 lowercase hex characters
             result_hex = full_hash[:16].lower()
 
